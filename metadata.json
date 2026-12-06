@@ -1,0 +1,6 @@
+{
+  "name": "Taskboard",
+  "description": "A clean, responsive three-column Kanban board layout built with semantic HTML, CSS Grid, and CSS custom properties.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
