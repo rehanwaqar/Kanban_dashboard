@@ -4,32 +4,15 @@
  */
 
 import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
 
-type Priority = 'low' | 'medium' | 'high';
-type ColumnId = 'todo' | 'in-progress' | 'done';
-
-interface Task {
-  id: string;
-  title: string;
-  priority: Priority;
-  dueDate: string;
-  dueDateIso: string;
-  column: ColumnId;
-}
-
-interface ColumnDef {
-  id: ColumnId;
-  title: string;
-}
-
-const COLUMNS: ColumnDef[] = [
+const COLUMNS = [
   { id: 'todo', title: 'To Do' },
   { id: 'in-progress', title: 'In Progress' },
   { id: 'done', title: 'Done' },
 ];
 
-const INITIAL_TASKS: Task[] = [
+const INITIAL_TASKS = [
   {
     id: 'task-1',
     title: 'Draft semantic HTML structure',
@@ -80,13 +63,13 @@ const INITIAL_TASKS: Task[] = [
   },
 ];
 
-const PRIORITY_LABEL: Record<Priority, string> = {
+const PRIORITY_LABEL = {
   high: 'High',
   medium: 'Medium',
   low: 'Low',
 };
 
-function PriorityIcon({ priority }: { priority: Priority }) {
+function PriorityIcon({ priority }) {
   if (priority === 'high') {
     return <ArrowUp size={13} strokeWidth={2.4} aria-hidden="true" />;
   }
@@ -97,13 +80,13 @@ function PriorityIcon({ priority }: { priority: Priority }) {
 }
 
 export default function App() {
-  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
+  const [tasks, setTasks] = useState(INITIAL_TASKS);
   const [newTitle, setNewTitle] = useState('');
-  const [newPriority, setNewPriority] = useState<Priority>('medium');
-  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
-  const [dragOverColumn, setDragOverColumn] = useState<ColumnId | null>(null);
+  const [newPriority, setNewPriority] = useState('medium');
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
+  const [dragOverColumn, setDragOverColumn] = useState(null);
 
-  function handleAddTask(event: FormEvent<HTMLFormElement>) {
+  function handleAddTask(event) {
     event.preventDefault();
     const trimmed = newTitle.trim();
     if (!trimmed) {
@@ -118,7 +101,7 @@ export default function App() {
     });
     const iso = due.toISOString().split('T')[0];
 
-    const created: Task = {
+    const created = {
       id: `task-${Date.now()}`,
       title: trimmed,
       priority: newPriority,
@@ -131,7 +114,7 @@ export default function App() {
     setNewTitle('');
   }
 
-  function handleDrop(targetColumn: ColumnId) {
+  function handleDrop(targetColumn) {
     if (!draggedTaskId) {
       return;
     }
@@ -170,7 +153,7 @@ export default function App() {
               id="task-priority-select"
               className="priority-select"
               value={newPriority}
-              onChange={(e) => setNewPriority(e.target.value as Priority)}
+              onChange={(e) => setNewPriority(e.target.value)}
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>

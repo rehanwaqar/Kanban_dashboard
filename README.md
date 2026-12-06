@@ -1,6 +1,6 @@
 # Taskboard — Kanban Board Layout
 
-A responsive three-column Kanban board built with semantic HTML, CSS Grid, CSS custom properties, and React + TypeScript.
+A responsive three-column Kanban board built with semantic HTML, CSS Grid, CSS custom properties, and React + JavaScript.
 
 ## Features
 
@@ -19,9 +19,9 @@ A responsive three-column Kanban board built with semantic HTML, CSS Grid, CSS c
 ├── package.json        # Project scripts and dependencies
 ├── README.md           # Project documentation
 └── src/
-    ├── App.tsx         # Kanban board layout and state
+    ├── App.jsx         # Kanban board layout and state
     ├── index.css       # CSS custom properties, Grid layout, and responsive styles
-    └── main.tsx        # React root mount
+    └── main.jsx        # React root mount
 ```
 
 ## Getting Started
