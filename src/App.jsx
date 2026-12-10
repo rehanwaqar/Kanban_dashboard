@@ -3,14 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { ArrowDown, ArrowUp, Minus } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Moon,
+  Sun,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+const STORAGE_KEY_TASKS = 'taskboard-tasks-v1';
+const STORAGE_KEY_THEME = 'taskboard-theme';
 
 const COLUMNS = [
   { id: 'todo', title: 'To Do' },
   { id: 'in-progress', title: 'In Progress' },
   { id: 'done', title: 'Done' },
 ];
+
+const COLUMN_ORDER = ['todo', 'in-progress', 'done'];
 
 const INITIAL_TASKS = [
   {
@@ -69,22 +83,135 @@ const PRIORITY_LABEL = {
   low: 'Low',
 };
 
+const FILTER_OPTIONS = [
+  { id: 'all', label: 'All' },
+  { id: 'high', label: 'High' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'low', label: 'Low' },
+];
+
+function getDefaultDueDateIso() {
+  const due = new Date();
+  due.setDate(due.getDate() + 3);
+  return due.toISOString().split('T')[0];
+}
+
+function formatDueDate(isoDate) {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const parsed = new Date(year, month - 1, day);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoDate;
+  }
+  return parsed.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+function loadInitialTasks() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_TASKS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback to starter tasks if storage is unavailable
+  }
+  return INITIAL_TASKS;
+}
+
+function getInitialTheme() {
+  if (typeof document !== 'undefined') {
+    return document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light';
+  }
+  return 'light';
+}
+
 function PriorityIcon({ priority }) {
   if (priority === 'high') {
-    return <ArrowUp size={13} strokeWidth={2.4} aria-hidden="true" />;
+    return <ArrowUp size={12} strokeWidth={2.4} aria-hidden="true" />;
   }
   if (priority === 'medium') {
-    return <Minus size={13} strokeWidth={2.4} aria-hidden="true" />;
+    return <Minus size={12} strokeWidth={2.4} aria-hidden="true" />;
   }
-  return <ArrowDown size={13} strokeWidth={2.4} aria-hidden="true" />;
+  return <ArrowDown size={12} strokeWidth={2.4} aria-hidden="true" />;
+}
+
+function BrandMark() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 18 18"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="1.5"
+        y="2"
+        width="3.75"
+        height="14"
+        rx="1.1"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <rect
+        x="7.125"
+        y="2"
+        width="3.75"
+        height="10"
+        rx="1.1"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <rect
+        x="12.75"
+        y="2"
+        width="3.75"
+        height="6.5"
+        rx="1.1"
+        fill="currentColor"
+      />
+    </svg>
+  );
 }
 
 export default function App() {
-  const [tasks, setTasks] = useState(INITIAL_TASKS);
+  const [tasks, setTasks] = useState(loadInitialTasks);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const [priorityFilter, setPriorityFilter] = useState('all');
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState('medium');
+  const [newDueDate, setNewDueDate] = useState(getDefaultDueDateIso);
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverColumn, setDragOverColumn] = useState(null);
+
+  useEffect(() => {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem(STORAGE_KEY_THEME, theme);
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [tasks]);
+
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }
 
   function handleAddTask(event) {
     event.preventDefault();
@@ -93,19 +220,12 @@ export default function App() {
       return;
     }
 
-    const due = new Date();
-    due.setDate(due.getDate() + 3);
-    const formatted = due.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-    });
-    const iso = due.toISOString().split('T')[0];
-
+    const iso = newDueDate || getDefaultDueDateIso();
     const created = {
       id: `task-${Date.now()}`,
       title: trimmed,
       priority: newPriority,
-      dueDate: formatted,
+      dueDate: formatDueDate(iso),
       dueDateIso: iso,
       column: 'todo',
     };
@@ -127,51 +247,135 @@ export default function App() {
     setDragOverColumn(null);
   }
 
+  function handleMoveTask(taskId, direction) {
+    setTasks((prev) =>
+      prev.map((task) => {
+        if (task.id !== taskId) {
+          return task;
+        }
+        const currentIndex = COLUMN_ORDER.indexOf(task.column);
+        const nextIndex = currentIndex + direction;
+        if (nextIndex < 0 || nextIndex >= COLUMN_ORDER.length) {
+          return task;
+        }
+        return { ...task, column: COLUMN_ORDER[nextIndex] };
+      }),
+    );
+  }
+
+  function handleDeleteTask(taskId) {
+    setTasks((prev) => prev.filter((task) => task.id !== taskId));
+  }
+
+  function handleClearDone() {
+    setTasks((prev) => prev.filter((task) => task.column !== 'done'));
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-inner">
-          <h1 className="app-title">Taskboard</h1>
+          <a href="#top" className="brand-mark">
+            <BrandMark />
+            <h1 className="app-title">Taskboard</h1>
+          </a>
 
-          <form className="add-task-form" onSubmit={handleAddTask}>
-            <label htmlFor="task-title-input" className="sr-only">
-              Task title
-            </label>
-            <input
-              id="task-title-input"
-              type="text"
-              className="task-input"
-              placeholder="New task title..."
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-            />
+          <div
+            className="filter-group"
+            role="group"
+            aria-label="Filter tasks by priority"
+          >
+            {FILTER_OPTIONS.map((option) => {
+              const isActive = priorityFilter === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`filter-tab${isActive ? ' filter-tab--active' : ''}`}
+                  aria-pressed={isActive}
+                  onClick={() => setPriorityFilter(option.id)}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
 
-            <label htmlFor="task-priority-select" className="sr-only">
-              Priority
-            </label>
-            <select
-              id="task-priority-select"
-              className="priority-select"
-              value={newPriority}
-              onChange={(e) => setNewPriority(e.target.value)}
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-
-            <button type="submit" className="add-task-btn">
-              Add task
-            </button>
-          </form>
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={handleToggleTheme}
+            aria-label={
+              theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+            }
+          >
+            {theme === 'dark' ? (
+              <Sun size={15} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Moon size={15} strokeWidth={2} aria-hidden="true" />
+            )}
+            <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
         </div>
       </header>
 
-      <main className="board-workspace">
+      <main id="top" className="board-workspace">
+        <form className="add-task-form" onSubmit={handleAddTask}>
+          <label htmlFor="task-title-input" className="sr-only">
+            Task title
+          </label>
+          <input
+            id="task-title-input"
+            type="text"
+            className="task-input"
+            placeholder="Add a task to To Do..."
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+
+          <label htmlFor="task-due-input" className="sr-only">
+            Due date
+          </label>
+          <input
+            id="task-due-input"
+            type="date"
+            className="date-input"
+            value={newDueDate}
+            onChange={(e) => setNewDueDate(e.target.value)}
+          />
+
+          <label htmlFor="task-priority-select" className="sr-only">
+            Priority
+          </label>
+          <select
+            id="task-priority-select"
+            className="priority-select"
+            value={newPriority}
+            onChange={(e) => setNewPriority(e.target.value)}
+          >
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+
+          <button type="submit" className="add-task-btn">
+            Add task
+          </button>
+        </form>
+
         <div className="board" aria-label="Kanban board">
           {COLUMNS.map((col) => {
-            const columnTasks = tasks.filter((task) => task.column === col.id);
+            const allColumnTasks = tasks.filter(
+              (task) => task.column === col.id,
+            );
+            const columnTasks =
+              priorityFilter === 'all'
+                ? allColumnTasks
+                : allColumnTasks.filter(
+                    (task) => task.priority === priorityFilter,
+                  );
             const isDragTarget = dragOverColumn === col.id;
+            const colIndex = COLUMN_ORDER.indexOf(col.id);
 
             return (
               <section
@@ -195,21 +399,38 @@ export default function App() {
                 }}
               >
                 <header className="column-header">
-                  <h2 id={`heading-${col.id}`} className="column-title">
-                    {col.title}
-                  </h2>
-                  <span className="column-count">({columnTasks.length})</span>
+                  <div className="column-heading-group">
+                    <h2 id={`heading-${col.id}`} className="column-title">
+                      {col.title}
+                    </h2>
+                    <span className="column-count">({columnTasks.length})</span>
+                  </div>
+                  {col.id === 'done' && allColumnTasks.length > 0 && (
+                    <button
+                      type="button"
+                      className="clear-column-btn"
+                      onClick={handleClearDone}
+                    >
+                      Clear
+                    </button>
+                  )}
                 </header>
 
                 <div className="task-list">
                   {columnTasks.length === 0 ? (
-                    <div className="column-empty">Drop tasks here</div>
+                    <div className="column-empty">
+                      {priorityFilter !== 'all' && allColumnTasks.length > 0
+                        ? `No ${priorityFilter} priority tasks`
+                        : 'Drop tasks here'}
+                    </div>
                   ) : (
                     columnTasks.map((task) => (
                       <article
                         key={task.id}
                         className={`task-card${
-                          draggedTaskId === task.id ? ' task-card--dragging' : ''
+                          draggedTaskId === task.id
+                            ? ' task-card--dragging'
+                            : ''
                         }`}
                         draggable
                         onDragStart={() => setDraggedTaskId(task.id)}
@@ -219,19 +440,66 @@ export default function App() {
                         }}
                       >
                         <h3 className="task-title">{task.title}</h3>
-                        <div className="task-meta">
-                          <span
-                            className={`priority-label priority-${task.priority}`}
-                          >
-                            <PriorityIcon priority={task.priority} />
-                            {PRIORITY_LABEL[task.priority]}
-                          </span>
-                          <span className="meta-separator" aria-hidden="true">
-                            ·
-                          </span>
-                          <time className="task-due" dateTime={task.dueDateIso}>
-                            Due {task.dueDate}
-                          </time>
+                        <div className="task-footer">
+                          <div className="task-meta">
+                            <span
+                              className={`priority-label priority-${task.priority}`}
+                            >
+                              <PriorityIcon priority={task.priority} />
+                              {PRIORITY_LABEL[task.priority]}
+                            </span>
+                            <span className="meta-separator" aria-hidden="true">
+                              ·
+                            </span>
+                            <time
+                              className="task-due"
+                              dateTime={task.dueDateIso}
+                            >
+                              Due {task.dueDate}
+                            </time>
+                          </div>
+
+                          <div className="task-actions">
+                            {colIndex > 0 && (
+                              <button
+                                type="button"
+                                className="card-action-btn"
+                                onClick={() => handleMoveTask(task.id, -1)}
+                                aria-label={`Move "${task.title}" left`}
+                                title="Move back"
+                              >
+                                <ChevronLeft
+                                  size={14}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                            {colIndex < COLUMN_ORDER.length - 1 && (
+                              <button
+                                type="button"
+                                className="card-action-btn"
+                                onClick={() => handleMoveTask(task.id, 1)}
+                                aria-label={`Move "${task.title}" right`}
+                                title="Move forward"
+                              >
+                                <ChevronRight
+                                  size={14}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="card-action-btn card-action-btn--delete"
+                              onClick={() => handleDeleteTask(task.id)}
+                              aria-label={`Delete "${task.title}"`}
+                              title="Delete task"
+                            >
+                              <X size={13} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
                       </article>
                     ))

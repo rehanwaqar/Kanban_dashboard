@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Taskboard — Kanban Board Layout</title>
+    <title>Taskboard — Kanban Board</title>
     <meta
       name="description"
-      content="A clean, responsive three-column Kanban board layout built with semantic HTML, CSS Grid, and CSS custom properties."
+      content="A calm, responsive three-column Kanban workspace with light and dark modes."
     />
-    <meta property="og:title" content="Taskboard — Kanban Board Layout" />
+    <meta property="og:title" content="Taskboard — Kanban Board" />
     <meta
       property="og:description"
-      content="A clean, responsive three-column Kanban board layout built with semantic HTML, CSS Grid, and CSS custom properties."
+      content="A calm, responsive three-column Kanban workspace with light and dark modes."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -21,6 +21,19 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('taskboard-theme');
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (saved === 'dark' || (!saved && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
