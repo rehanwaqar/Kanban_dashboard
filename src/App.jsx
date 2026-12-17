@@ -13,67 +13,68 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-const STORAGE_KEY_TASKS = 'taskboard-tasks-v1';
+const STORAGE_KEY_TASKS = 'taskboard-tasks-v2';
+const LEGACY_STORAGE_KEY_TASKS = 'taskboard-tasks-v1';
 const STORAGE_KEY_THEME = 'taskboard-theme';
+
+const STATUS_ORDER = ['todo', 'doing', 'done'];
 
 const COLUMNS = [
   { id: 'todo', title: 'To Do' },
-  { id: 'in-progress', title: 'In Progress' },
+  { id: 'doing', title: 'In Progress' },
   { id: 'done', title: 'Done' },
 ];
 
-const COLUMN_ORDER = ['todo', 'in-progress', 'done'];
-
 const INITIAL_TASKS = [
   {
-    id: 'task-1',
-    title: 'Draft semantic HTML structure',
+    id: 1,
+    title: 'Structure single tasks data array',
     priority: 'high',
-    dueDate: 'Dec 9',
-    dueDateIso: '2026-12-09',
-    column: 'todo',
+    status: 'todo',
+    dueDate: 'Dec 19',
+    dueDateIso: '2026-12-19',
   },
   {
-    id: 'task-2',
-    title: 'Set up CSS Grid column layout',
+    id: 2,
+    title: 'Validate add-task form input',
     priority: 'medium',
-    dueDate: 'Dec 11',
-    dueDateIso: '2026-12-11',
-    column: 'todo',
+    status: 'todo',
+    dueDate: 'Dec 20',
+    dueDateIso: '2026-12-20',
   },
   {
-    id: 'task-3',
-    title: 'Define color tokens for priorities',
+    id: 3,
+    title: 'Persist task list in localStorage',
     priority: 'low',
-    dueDate: 'Dec 14',
-    dueDateIso: '2026-12-14',
-    column: 'todo',
+    status: 'todo',
+    dueDate: 'Dec 22',
+    dueDateIso: '2026-12-22',
   },
   {
-    id: 'task-4',
-    title: 'Build Add Task header form',
+    id: 4,
+    title: 'Wire click delegation on board',
     priority: 'high',
-    dueDate: 'Dec 8',
-    dueDateIso: '2026-12-08',
-    column: 'in-progress',
+    status: 'doing',
+    dueDate: 'Dec 18',
+    dueDateIso: '2026-12-18',
   },
   {
-    id: 'task-5',
-    title: 'Test responsive stacking under 700px',
+    id: 5,
+    title: 'Support double-click title editing',
     priority: 'medium',
-    dueDate: 'Dec 12',
-    dueDateIso: '2026-12-12',
-    column: 'in-progress',
+    status: 'doing',
+    dueDate: 'Dec 21',
+    dueDateIso: '2026-12-21',
   },
   {
-    id: 'task-6',
-    title: 'Initialize repository and starter files',
+    id: 6,
+    title: 'Build responsive 3-column CSS Grid',
     priority: 'low',
-    dueDate: 'Dec 6',
-    dueDateIso: '2026-12-06',
-    column: 'done',
+    status: 'done',
+    dueDate: 'Dec 17',
+    dueDateIso: '2026-12-17',
   },
 ];
 
@@ -108,13 +109,34 @@ function formatDueDate(isoDate) {
   });
 }
 
+function normalizeTask(task) {
+  const rawStatus = task.status ?? task.column ?? 'todo';
+  const normalizedStatus =
+    rawStatus === 'in-progress'
+      ? 'doing'
+      : STATUS_ORDER.includes(rawStatus)
+        ? rawStatus
+        : 'todo';
+
+  return {
+    id: task.id,
+    title: String(task.title ?? ''),
+    priority: task.priority ?? 'medium',
+    status: normalizedStatus,
+    dueDate: task.dueDate ?? formatDueDate(getDefaultDueDateIso()),
+    dueDateIso: task.dueDateIso ?? getDefaultDueDateIso(),
+  };
+}
+
 function loadInitialTasks() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_TASKS);
+    const raw =
+      localStorage.getItem(STORAGE_KEY_TASKS) ??
+      localStorage.getItem(LEGACY_STORAGE_KEY_TASKS);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed;
+        return parsed.map(normalizeTask);
       }
     }
   } catch {
@@ -188,8 +210,14 @@ export default function App() {
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState('medium');
   const [newDueDate, setNewDueDate] = useState(getDefaultDueDateIso);
+  const [formError, setFormError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [editingTaskId, setEditingTaskId] = useState(null);
+  const [editingTitle, setEditingTitle] = useState('');
   const [draggedTaskId, setDraggedTaskId] = useState(null);
   const [dragOverColumn, setDragOverColumn] = useState(null);
+
+  const titleInputRef = useRef(null);
 
   useEffect(() => {
     const isDark = theme === 'dark';
@@ -217,58 +245,120 @@ export default function App() {
     event.preventDefault();
     const trimmed = newTitle.trim();
     if (!trimmed) {
+      setFormError('Please enter a task title.');
+      titleInputRef.current?.focus();
       return;
     }
 
     const iso = newDueDate || getDefaultDueDateIso();
     const created = {
-      id: `task-${Date.now()}`,
+      id: Date.now(),
       title: trimmed,
       priority: newPriority,
+      status: 'todo',
       dueDate: formatDueDate(iso),
       dueDateIso: iso,
-      column: 'todo',
     };
 
     setTasks((prev) => [created, ...prev]);
     setNewTitle('');
+    setFormError('');
   }
 
-  function handleDrop(targetColumn) {
-    if (!draggedTaskId) {
+  function moveTask(taskId, direction) {
+    setTasks((prev) =>
+      prev.map((task) => {
+        if (String(task.id) !== String(taskId)) {
+          return task;
+        }
+        const currentIndex = STATUS_ORDER.indexOf(task.status);
+        const nextIndex = currentIndex + direction;
+        if (nextIndex < 0 || nextIndex >= STATUS_ORDER.length) {
+          return task;
+        }
+        return { ...task, status: STATUS_ORDER[nextIndex] };
+      }),
+    );
+    setConfirmDeleteId(null);
+  }
+
+  function deleteTask(taskId) {
+    setTasks((prev) =>
+      prev.filter((task) => String(task.id) !== String(taskId)),
+    );
+    setConfirmDeleteId(null);
+  }
+
+  function handleBoardClick(event) {
+    const actionBtn = event.target.closest('[data-action]');
+    if (!actionBtn) {
+      return;
+    }
+
+    const card = actionBtn.closest('[data-id]');
+    if (!card) {
+      return;
+    }
+
+    const taskId = card.dataset.id;
+    const action = actionBtn.dataset.action;
+
+    if (action === 'move-left') {
+      moveTask(taskId, -1);
+    } else if (action === 'move-right') {
+      moveTask(taskId, 1);
+    } else if (action === 'request-delete') {
+      setConfirmDeleteId(taskId);
+    } else if (action === 'confirm-delete') {
+      deleteTask(taskId);
+    } else if (action === 'cancel-delete') {
+      setConfirmDeleteId(null);
+    }
+  }
+
+  function startEditing(task) {
+    setEditingTaskId(String(task.id));
+    setEditingTitle(task.title);
+    setConfirmDeleteId(null);
+  }
+
+  function commitEdit(taskId) {
+    const trimmed = editingTitle.trim();
+    if (trimmed) {
+      setTasks((prev) =>
+        prev.map((task) =>
+          String(task.id) === String(taskId)
+            ? { ...task, title: trimmed }
+            : task,
+        ),
+      );
+    }
+    setEditingTaskId(null);
+    setEditingTitle('');
+  }
+
+  function cancelEdit() {
+    setEditingTaskId(null);
+    setEditingTitle('');
+  }
+
+  function handleDrop(targetStatus) {
+    if (draggedTaskId === null) {
       return;
     }
     setTasks((prev) =>
       prev.map((task) =>
-        task.id === draggedTaskId ? { ...task, column: targetColumn } : task,
+        String(task.id) === String(draggedTaskId)
+          ? { ...task, status: targetStatus }
+          : task,
       ),
     );
     setDraggedTaskId(null);
     setDragOverColumn(null);
   }
 
-  function handleMoveTask(taskId, direction) {
-    setTasks((prev) =>
-      prev.map((task) => {
-        if (task.id !== taskId) {
-          return task;
-        }
-        const currentIndex = COLUMN_ORDER.indexOf(task.column);
-        const nextIndex = currentIndex + direction;
-        if (nextIndex < 0 || nextIndex >= COLUMN_ORDER.length) {
-          return task;
-        }
-        return { ...task, column: COLUMN_ORDER[nextIndex] };
-      }),
-    );
-  }
-
-  function handleDeleteTask(taskId) {
-    setTasks((prev) => prev.filter((task) => task.id !== taskId));
-  }
-
   function handleClearDone() {
-    setTasks((prev) => prev.filter((task) => task.column !== 'done'));
+    setTasks((prev) => prev.filter((task) => task.status !== 'done'));
   }
 
   return (
@@ -320,53 +410,73 @@ export default function App() {
       </header>
 
       <main id="top" className="board-workspace">
-        <form className="add-task-form" onSubmit={handleAddTask}>
-          <label htmlFor="task-title-input" className="sr-only">
-            Task title
-          </label>
-          <input
-            id="task-title-input"
-            type="text"
-            className="task-input"
-            placeholder="Add a task to To Do..."
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
+        <div className="composer-wrapper">
+          <form className="add-task-form" onSubmit={handleAddTask} noValidate>
+            <label htmlFor="task-title-input" className="sr-only">
+              Task title
+            </label>
+            <input
+              ref={titleInputRef}
+              id="task-title-input"
+              type="text"
+              className={`task-input${formError ? ' task-input--error' : ''}`}
+              placeholder="Add a task to To Do..."
+              aria-invalid={Boolean(formError)}
+              aria-describedby={formError ? 'task-form-error' : undefined}
+              value={newTitle}
+              onChange={(e) => {
+                setNewTitle(e.target.value);
+                if (formError && e.target.value.trim()) {
+                  setFormError('');
+                }
+              }}
+            />
 
-          <label htmlFor="task-due-input" className="sr-only">
-            Due date
-          </label>
-          <input
-            id="task-due-input"
-            type="date"
-            className="date-input"
-            value={newDueDate}
-            onChange={(e) => setNewDueDate(e.target.value)}
-          />
+            <label htmlFor="task-due-input" className="sr-only">
+              Due date
+            </label>
+            <input
+              id="task-due-input"
+              type="date"
+              className="date-input"
+              value={newDueDate}
+              onChange={(e) => setNewDueDate(e.target.value)}
+            />
 
-          <label htmlFor="task-priority-select" className="sr-only">
-            Priority
-          </label>
-          <select
-            id="task-priority-select"
-            className="priority-select"
-            value={newPriority}
-            onChange={(e) => setNewPriority(e.target.value)}
-          >
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
+            <label htmlFor="task-priority-select" className="sr-only">
+              Priority
+            </label>
+            <select
+              id="task-priority-select"
+              className="priority-select"
+              value={newPriority}
+              onChange={(e) => setNewPriority(e.target.value)}
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
 
-          <button type="submit" className="add-task-btn">
-            Add task
-          </button>
-        </form>
+            <button type="submit" className="add-task-btn">
+              Add task
+            </button>
+          </form>
 
-        <div className="board" aria-label="Kanban board">
+          {formError && (
+            <p id="task-form-error" className="form-error" role="alert">
+              {formError}
+            </p>
+          )}
+        </div>
+
+        <div
+          className="board"
+          aria-label="Kanban board"
+          onClick={handleBoardClick}
+        >
           {COLUMNS.map((col) => {
             const allColumnTasks = tasks.filter(
-              (task) => task.column === col.id,
+              (task) => task.status === col.id,
             );
             const columnTasks =
               priorityFilter === 'all'
@@ -375,7 +485,7 @@ export default function App() {
                     (task) => task.priority === priorityFilter,
                   );
             const isDragTarget = dragOverColumn === col.id;
-            const colIndex = COLUMN_ORDER.indexOf(col.id);
+            const colIndex = STATUS_ORDER.indexOf(col.id);
 
             return (
               <section
@@ -424,85 +534,150 @@ export default function App() {
                         : 'Drop tasks here'}
                     </div>
                   ) : (
-                    columnTasks.map((task) => (
-                      <article
-                        key={task.id}
-                        className={`task-card${
-                          draggedTaskId === task.id
-                            ? ' task-card--dragging'
-                            : ''
-                        }`}
-                        draggable
-                        onDragStart={() => setDraggedTaskId(task.id)}
-                        onDragEnd={() => {
-                          setDraggedTaskId(null);
-                          setDragOverColumn(null);
-                        }}
-                      >
-                        <h3 className="task-title">{task.title}</h3>
-                        <div className="task-footer">
-                          <div className="task-meta">
-                            <span
-                              className={`priority-label priority-${task.priority}`}
+                    columnTasks.map((task) => {
+                      const taskIdStr = String(task.id);
+                      const isEditing = editingTaskId === taskIdStr;
+                      const isConfirmingDelete = confirmDeleteId === taskIdStr;
+
+                      return (
+                        <article
+                          key={task.id}
+                          data-id={task.id}
+                          className={`task-card${
+                            String(draggedTaskId) === taskIdStr
+                              ? ' task-card--dragging'
+                              : ''
+                          }`}
+                          draggable={!isEditing && !isConfirmingDelete}
+                          onDragStart={() => setDraggedTaskId(task.id)}
+                          onDragEnd={() => {
+                            setDraggedTaskId(null);
+                            setDragOverColumn(null);
+                          }}
+                        >
+                          {isEditing ? (
+                            <input
+                              type="text"
+                              className="task-edit-input"
+                              aria-label="Edit task title"
+                              value={editingTitle}
+                              autoFocus
+                              onChange={(e) => setEditingTitle(e.target.value)}
+                              onBlur={() => commitEdit(task.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  commitEdit(task.id);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  cancelEdit();
+                                }
+                              }}
+                            />
+                          ) : (
+                            <h3
+                              className="task-title"
+                              title="Double-click to edit title"
+                              onDoubleClick={() => startEditing(task)}
                             >
-                              <PriorityIcon priority={task.priority} />
-                              {PRIORITY_LABEL[task.priority]}
-                            </span>
-                            <span className="meta-separator" aria-hidden="true">
-                              ·
-                            </span>
-                            <time
-                              className="task-due"
-                              dateTime={task.dueDateIso}
-                            >
-                              Due {task.dueDate}
-                            </time>
+                              {task.title}
+                            </h3>
+                          )}
+
+                          <div className="task-footer">
+                            <div className="task-meta">
+                              <span
+                                className={`priority-label priority-${task.priority}`}
+                              >
+                                <PriorityIcon priority={task.priority} />
+                                {PRIORITY_LABEL[task.priority]}
+                              </span>
+                              <span className="meta-separator" aria-hidden="true">
+                                ·
+                              </span>
+                              <time
+                                className="task-due"
+                                dateTime={task.dueDateIso}
+                              >
+                                Due {task.dueDate}
+                              </time>
+                            </div>
+
+                            {!isConfirmingDelete && (
+                              <div className="task-actions">
+                                {colIndex > 0 && (
+                                  <button
+                                    type="button"
+                                    className="card-action-btn"
+                                    data-action="move-left"
+                                    aria-label={`Move "${task.title}" left`}
+                                    title="Move left"
+                                  >
+                                    <ChevronLeft
+                                      size={14}
+                                      strokeWidth={2}
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                )}
+                                {colIndex < STATUS_ORDER.length - 1 && (
+                                  <button
+                                    type="button"
+                                    className="card-action-btn"
+                                    data-action="move-right"
+                                    aria-label={`Move "${task.title}" right`}
+                                    title="Move right"
+                                  >
+                                    <ChevronRight
+                                      size={14}
+                                      strokeWidth={2}
+                                      aria-hidden="true"
+                                    />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="card-action-btn card-action-btn--delete"
+                                  data-action="request-delete"
+                                  aria-label={`Delete "${task.title}"`}
+                                  title="Delete task"
+                                >
+                                  <X
+                                    size={13}
+                                    strokeWidth={2}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
+                            )}
                           </div>
 
-                          <div className="task-actions">
-                            {colIndex > 0 && (
-                              <button
-                                type="button"
-                                className="card-action-btn"
-                                onClick={() => handleMoveTask(task.id, -1)}
-                                aria-label={`Move "${task.title}" left`}
-                                title="Move back"
-                              >
-                                <ChevronLeft
-                                  size={14}
-                                  strokeWidth={2}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            )}
-                            {colIndex < COLUMN_ORDER.length - 1 && (
-                              <button
-                                type="button"
-                                className="card-action-btn"
-                                onClick={() => handleMoveTask(task.id, 1)}
-                                aria-label={`Move "${task.title}" right`}
-                                title="Move forward"
-                              >
-                                <ChevronRight
-                                  size={14}
-                                  strokeWidth={2}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="card-action-btn card-action-btn--delete"
-                              onClick={() => handleDeleteTask(task.id)}
-                              aria-label={`Delete "${task.title}"`}
-                              title="Delete task"
-                            >
-                              <X size={13} strokeWidth={2} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </article>
-                    ))
+                          {isConfirmingDelete && (
+                            <div className="task-confirm-row">
+                              <span className="task-confirm-label">
+                                Delete task?
+                              </span>
+                              <div className="task-confirm-actions">
+                                <button
+                                  type="button"
+                                  className="confirm-btn"
+                                  data-action="cancel-delete"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className="confirm-btn confirm-btn--danger"
+                                  data-action="confirm-delete"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })
                   )}
                 </div>
               </section>
