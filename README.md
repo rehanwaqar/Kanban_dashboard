@@ -28,7 +28,7 @@ A responsive, accessible three-column Kanban board built with semantic HTML, CSS
 ├── metadata.json                 # App metadata
 ├── package.json                  # Project scripts and dependencies
 ├── README.md                     # Project documentation and deployment guide
-├── vite.config.ts                # Vite configuration (relative base for Pages)
+├── vite.config.ts                # Vite configuration (base: '/Kanban_dashboard/' for builds)
 └── src/
     ├── App.jsx                   # Kanban state, Drag & Drop, accessibility, API import, and persistence
     ├── index.css                 # Light/dark CSS variables, Grid layout, and responsive styles
@@ -54,5 +54,5 @@ A responsive, accessible three-column Kanban board built with semantic HTML, CSS
 
 ## Deploying as a Static Site
 
-- **GitHub Pages (included workflow)**: Push to `main`, then open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. Every push builds `dist/` with relative asset paths (`base: './'`) and publishes it automatically.
+- **GitHub Pages (included workflow)**: Push to `main`, then open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. Every push builds `dist/` with `base: '/Kanban_dashboard/'` and publishes it automatically.
 - **Netlify**: Connect your GitHub repo, set the build command to `npm run build`, and set the publish directory to `dist`.
