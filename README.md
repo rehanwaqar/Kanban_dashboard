@@ -4,7 +4,7 @@ A responsive, accessible three-column Kanban board built with semantic HTML, CSS
 
 ## Live Demo
 
-- **Live App**: [https://ais-pre-67ifhbhkaclqb2vw5q73xx-150314657470.asia-east1.run.app](https://ais-pre-67ifhbhkaclqb2vw5q73xx-150314657470.asia-east1.run.app)
+- **GitHub Pages**: [https://rehanwaqar.github.io/Kanban_dashboard/](https://rehanwaqar.github.io/Kanban_dashboard/)
 
 > **Screenshots / Demo**: Add 2–3 screenshots or a short screen recording GIF here before submitting to GitHub.
 
@@ -23,14 +23,16 @@ A responsive, accessible three-column Kanban board built with semantic HTML, CSS
 ## Project Structure
 
 ```text
-├── index.html          # HTML entry point, fonts, and theme pre-paint script
-├── metadata.json       # App metadata
-├── package.json        # Project scripts and dependencies
-├── README.md           # Project documentation and deployment guide
+├── .github/workflows/deploy.yml  # GitHub Pages build & deploy workflow
+├── index.html                    # HTML entry point, fonts, and theme pre-paint script
+├── metadata.json                 # App metadata
+├── package.json                  # Project scripts and dependencies
+├── README.md                     # Project documentation and deployment guide
+├── vite.config.ts                # Vite configuration (relative base for Pages)
 └── src/
-    ├── App.jsx         # Kanban state, Drag & Drop, accessibility, API import, and persistence
-    ├── index.css       # Light/dark CSS variables, Grid layout, and responsive styles
-    └── main.jsx        # React root mount
+    ├── App.jsx                   # Kanban state, Drag & Drop, accessibility, API import, and persistence
+    ├── index.css                 # Light/dark CSS variables, Grid layout, and responsive styles
+    └── main.jsx                  # React root mount
 ```
 
 ## Running Locally
@@ -52,5 +54,5 @@ A responsive, accessible three-column Kanban board built with semantic HTML, CSS
 
 ## Deploying as a Static Site
 
+- **GitHub Pages (included workflow)**: Push to `main`, then open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**. Every push builds `dist/` with relative asset paths (`base: './'`) and publishes it automatically.
 - **Netlify**: Connect your GitHub repo, set the build command to `npm run build`, and set the publish directory to `dist`.
-- **GitHub Pages**: Build with `npm run build` and deploy the `dist/` folder via a GitHub Actions Pages workflow (or `gh-pages`).
