@@ -4,13 +4,18 @@
  */
 
 import {
+  AlertCircle,
   ArrowDown,
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Loader2,
   Minus,
   Moon,
+  Search,
   Sun,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 const STORAGE_KEY_TASKS = 'taskboard-tasks-v2';
 const LEGACY_STORAGE_KEY_TASKS = 'taskboard-tasks-v1';
 const STORAGE_KEY_THEME = 'taskboard-theme';
+const SAMPLE_TASKS_URL = 'https://jsonplaceholder.typicode.com/todos?_limit=5';
 
 const STATUS_ORDER = ['todo', 'doing', 'done'];
 
@@ -27,56 +33,13 @@ const COLUMNS = [
   { id: 'done', title: 'Done' },
 ];
 
-const INITIAL_TASKS = [
-  {
-    id: 1,
-    title: 'Structure single tasks data array',
-    priority: 'high',
-    status: 'todo',
-    dueDate: 'Dec 19',
-    dueDateIso: '2026-12-19',
-  },
-  {
-    id: 2,
-    title: 'Validate add-task form input',
-    priority: 'medium',
-    status: 'todo',
-    dueDate: 'Dec 20',
-    dueDateIso: '2026-12-20',
-  },
-  {
-    id: 3,
-    title: 'Persist task list in localStorage',
-    priority: 'low',
-    status: 'todo',
-    dueDate: 'Dec 22',
-    dueDateIso: '2026-12-22',
-  },
-  {
-    id: 4,
-    title: 'Wire click delegation on board',
-    priority: 'high',
-    status: 'doing',
-    dueDate: 'Dec 18',
-    dueDateIso: '2026-12-18',
-  },
-  {
-    id: 5,
-    title: 'Support double-click title editing',
-    priority: 'medium',
-    status: 'doing',
-    dueDate: 'Dec 21',
-    dueDateIso: '2026-12-21',
-  },
-  {
-    id: 6,
-    title: 'Build responsive 3-column CSS Grid',
-    priority: 'low',
-    status: 'done',
-    dueDate: 'Dec 17',
-    dueDateIso: '2026-12-17',
-  },
-];
+const COLUMN_TITLE = {
+  todo: 'To Do',
+  doing: 'In Progress',
+  done: 'Done',
+};
+
+const PRIORITY_CYCLE = ['high', 'medium', 'low'];
 
 const PRIORITY_LABEL = {
   high: 'High',
@@ -84,17 +47,21 @@ const PRIORITY_LABEL = {
   low: 'Low',
 };
 
-const FILTER_OPTIONS = [
-  { id: 'all', label: 'All' },
-  { id: 'high', label: 'High' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'low', label: 'Low' },
-];
+function toLocalDateIso(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function getTodayIso() {
+  return toLocalDateIso(new Date());
+}
 
 function getDefaultDueDateIso() {
   const due = new Date();
   due.setDate(due.getDate() + 3);
-  return due.toISOString().split('T')[0];
+  return toLocalDateIso(due);
 }
 
 function formatDueDate(isoDate) {
@@ -109,6 +76,13 @@ function formatDueDate(isoDate) {
   });
 }
 
+function isTaskOverdue(task, todayIso) {
+  if (!task.dueDateIso || task.status === 'done') {
+    return false;
+  }
+  return task.dueDateIso < todayIso;
+}
+
 function normalizeTask(task) {
   const rawStatus = task.status ?? task.column ?? 'todo';
   const normalizedStatus =
@@ -118,31 +92,45 @@ function normalizeTask(task) {
         ? rawStatus
         : 'todo';
 
+  const fallbackIso = getDefaultDueDateIso();
+  const priority = PRIORITY_CYCLE.includes(task.priority)
+    ? task.priority
+    : 'medium';
+
   return {
     id: task.id,
     title: String(task.title ?? ''),
-    priority: task.priority ?? 'medium',
+    priority,
     status: normalizedStatus,
-    dueDate: task.dueDate ?? formatDueDate(getDefaultDueDateIso()),
-    dueDateIso: task.dueDateIso ?? getDefaultDueDateIso(),
+    dueDate: task.dueDate ?? formatDueDate(fallbackIso),
+    dueDateIso: task.dueDateIso ?? fallbackIso,
   };
 }
 
-function loadInitialTasks() {
+function saveTasks(nextTasks) {
+  try {
+    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(nextTasks));
+  } catch {
+    // Ignore storage quota or private-mode write errors
+  }
+}
+
+function loadTasks() {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY_TASKS) ??
       localStorage.getItem(LEGACY_STORAGE_KEY_TASKS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map(normalizeTask);
-      }
+    if (!raw) {
+      return [];
     }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.map(normalizeTask);
   } catch {
-    // Fallback to starter tasks if storage is unavailable
+    return [];
   }
-  return INITIAL_TASKS;
 }
 
 function getInitialTheme() {
@@ -204,13 +192,19 @@ function BrandMark() {
 }
 
 export default function App() {
-  const [tasks, setTasks] = useState(loadInitialTasks);
+  const [tasks, setTasks] = useState(loadTasks);
   const [theme, setTheme] = useState(getInitialTheme);
+  const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState('medium');
   const [newDueDate, setNewDueDate] = useState(getDefaultDueDateIso);
   const [formError, setFormError] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importNotice, setImportNotice] = useState('');
+  const [announcement, setAnnouncement] = useState('');
+  const [confirmClearBoard, setConfirmClearBoard] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [editingTaskId, setEditingTaskId] = useState(null);
   const [editingTitle, setEditingTitle] = useState('');
@@ -230,12 +224,20 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
-    } catch {
-      // Ignore storage write errors
+    if (!importNotice) {
+      return undefined;
     }
-  }, [tasks]);
+    const timer = window.setTimeout(() => setImportNotice(''), 3500);
+    return () => window.clearTimeout(timer);
+  }, [importNotice]);
+
+  function updateTasks(updater) {
+    setTasks((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveTasks(next);
+      return next;
+    });
+  }
 
   function handleToggleTheme() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -260,13 +262,81 @@ export default function App() {
       dueDateIso: iso,
     };
 
-    setTasks((prev) => [created, ...prev]);
+    updateTasks((prev) => [created, ...prev]);
     setNewTitle('');
     setFormError('');
+    setAnnouncement(`Added "${trimmed}" to To Do.`);
+  }
+
+  async function handleImportSampleTasks() {
+    if (isImporting) {
+      return;
+    }
+    setIsImporting(true);
+    setImportError('');
+    setImportNotice('');
+
+    try {
+      const response = await fetch(SAMPLE_TASKS_URL);
+      if (!response.ok) {
+        throw new Error(`Request failed with status ${response.status}`);
+      }
+
+      const items = await response.json();
+      if (!Array.isArray(items)) {
+        throw new Error('Unexpected response format.');
+      }
+
+      const baseId = Date.now();
+      const dueIso = getDefaultDueDateIso();
+      const dueFormatted = formatDueDate(dueIso);
+
+      const imported = items.map((item, index) => ({
+        id: baseId + index,
+        title: String(item.title ?? '').trim() || `Sample task ${index + 1}`,
+        priority: PRIORITY_CYCLE[index % PRIORITY_CYCLE.length],
+        status: item.completed ? 'done' : 'todo',
+        dueDate: dueFormatted,
+        dueDateIso: dueIso,
+      }));
+
+      updateTasks((prev) => [...imported, ...prev]);
+      const msg = `Imported ${imported.length} sample tasks.`;
+      setImportNotice(msg);
+      setAnnouncement(msg);
+    } catch {
+      setImportError(
+        'Could not import sample tasks. Check your connection and try again.',
+      );
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
+  function moveTaskToStatus(taskId, targetStatus) {
+    if (!STATUS_ORDER.includes(targetStatus)) {
+      return;
+    }
+    let movedTitle = '';
+    updateTasks((prev) =>
+      prev.map((task) => {
+        if (String(task.id) !== String(taskId) || task.status === targetStatus) {
+          return task;
+        }
+        movedTitle = task.title;
+        return { ...task, status: targetStatus };
+      }),
+    );
+    if (movedTitle) {
+      setAnnouncement(`Moved "${movedTitle}" to ${COLUMN_TITLE[targetStatus]}.`);
+    }
+    setConfirmDeleteId(null);
   }
 
   function moveTask(taskId, direction) {
-    setTasks((prev) =>
+    let targetStatus = null;
+    let movedTitle = '';
+    updateTasks((prev) =>
       prev.map((task) => {
         if (String(task.id) !== String(taskId)) {
           return task;
@@ -276,16 +346,25 @@ export default function App() {
         if (nextIndex < 0 || nextIndex >= STATUS_ORDER.length) {
           return task;
         }
-        return { ...task, status: STATUS_ORDER[nextIndex] };
+        targetStatus = STATUS_ORDER[nextIndex];
+        movedTitle = task.title;
+        return { ...task, status: targetStatus };
       }),
     );
+    if (movedTitle && targetStatus) {
+      setAnnouncement(`Moved "${movedTitle}" to ${COLUMN_TITLE[targetStatus]}.`);
+    }
     setConfirmDeleteId(null);
   }
 
   function deleteTask(taskId) {
-    setTasks((prev) =>
+    const existing = tasks.find((task) => String(task.id) === String(taskId));
+    updateTasks((prev) =>
       prev.filter((task) => String(task.id) !== String(taskId)),
     );
+    if (existing) {
+      setAnnouncement(`Deleted "${existing.title}".`);
+    }
     setConfirmDeleteId(null);
   }
 
@@ -325,13 +404,14 @@ export default function App() {
   function commitEdit(taskId) {
     const trimmed = editingTitle.trim();
     if (trimmed) {
-      setTasks((prev) =>
+      updateTasks((prev) =>
         prev.map((task) =>
           String(task.id) === String(taskId)
             ? { ...task, title: trimmed }
             : task,
         ),
       );
+      setAnnouncement(`Updated task title to "${trimmed}".`);
     }
     setEditingTaskId(null);
     setEditingTitle('');
@@ -342,54 +422,82 @@ export default function App() {
     setEditingTitle('');
   }
 
-  function handleDrop(targetStatus) {
-    if (draggedTaskId === null) {
-      return;
-    }
-    setTasks((prev) =>
-      prev.map((task) =>
-        String(task.id) === String(draggedTaskId)
-          ? { ...task, status: targetStatus }
-          : task,
-      ),
-    );
+  function handleDragStart(event, taskId) {
+    const idStr = String(taskId);
+    event.dataTransfer.setData('text/plain', idStr);
+    event.dataTransfer.effectAllowed = 'move';
+    setDraggedTaskId(idStr);
+  }
+
+  function handleDragEnd() {
     setDraggedTaskId(null);
     setDragOverColumn(null);
   }
 
-  function handleClearDone() {
-    setTasks((prev) => prev.filter((task) => task.status !== 'done'));
+  function handleColumnDragOver(event, columnId) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dragOverColumn !== columnId) {
+      setDragOverColumn(columnId);
+    }
   }
+
+  function handleColumnDragLeave(event, columnId) {
+    if (
+      event.currentTarget.contains(event.relatedTarget) ||
+      dragOverColumn !== columnId
+    ) {
+      return;
+    }
+    setDragOverColumn(null);
+  }
+
+  function handleDrop(event, targetStatus) {
+    event.preventDefault();
+    const droppedId = event.dataTransfer.getData('text/plain') || draggedTaskId;
+    setDraggedTaskId(null);
+    setDragOverColumn(null);
+
+    if (!droppedId) {
+      return;
+    }
+    moveTaskToStatus(droppedId, targetStatus);
+  }
+
+  function handleClearDone() {
+    updateTasks((prev) => prev.filter((task) => task.status !== 'done'));
+    setAnnouncement('Cleared completed tasks from Done.');
+  }
+
+  function handleClearBoard() {
+    updateTasks([]);
+    setConfirmClearBoard(false);
+    setConfirmDeleteId(null);
+    setEditingTaskId(null);
+    setAnnouncement('Cleared all tasks from the board.');
+  }
+
+  const todayIso = getTodayIso();
+  const totalCount = tasks.length;
+  const doneCount = tasks.filter((task) => task.status === 'done').length;
+  const donePercent =
+    totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const hasActiveFilter = normalizedQuery !== '' || priorityFilter !== 'all';
 
   return (
     <div className="app-shell">
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
       <header className="app-header">
         <div className="app-header-inner">
           <a href="#top" className="brand-mark">
             <BrandMark />
             <h1 className="app-title">Taskboard</h1>
           </a>
-
-          <div
-            className="filter-group"
-            role="group"
-            aria-label="Filter tasks by priority"
-          >
-            {FILTER_OPTIONS.map((option) => {
-              const isActive = priorityFilter === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`filter-tab${isActive ? ' filter-tab--active' : ''}`}
-                  aria-pressed={isActive}
-                  onClick={() => setPriorityFilter(option.id)}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
 
           <button
             type="button"
@@ -469,6 +577,149 @@ export default function App() {
           )}
         </div>
 
+        <div className="board-toolbar">
+          <div className="toolbar-filters">
+            <div className="search-field">
+              <Search
+                size={15}
+                strokeWidth={2}
+                className="search-icon"
+                aria-hidden="true"
+              />
+              <label htmlFor="task-search-input" className="sr-only">
+                Search tasks
+              </label>
+              <input
+                id="task-search-input"
+                type="search"
+                className="search-input"
+                placeholder="Search tasks..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <X size={13} strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <label htmlFor="priority-filter-select" className="sr-only">
+              Filter by priority
+            </label>
+            <select
+              id="priority-filter-select"
+              className="filter-select"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+            >
+              <option value="all">All priorities</option>
+              <option value="high">High priority</option>
+              <option value="medium">Medium priority</option>
+              <option value="low">Low priority</option>
+            </select>
+          </div>
+
+          <div className="toolbar-actions">
+            <button
+              type="button"
+              className="toolbar-btn"
+              onClick={handleImportSampleTasks}
+              disabled={isImporting}
+            >
+              {isImporting ? (
+                <Loader2
+                  size={14}
+                  strokeWidth={2}
+                  className="spin-icon"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Download size={14} strokeWidth={2} aria-hidden="true" />
+              )}
+              <span>
+                {isImporting ? 'Importing...' : 'Import sample tasks'}
+              </span>
+            </button>
+
+            {totalCount > 0 &&
+              (confirmClearBoard ? (
+                <div
+                  className="confirm-bar"
+                  role="group"
+                  aria-label="Confirm clear board"
+                >
+                  <span className="confirm-bar-label">Clear all tasks?</span>
+                  <button
+                    type="button"
+                    className="confirm-btn"
+                    onClick={() => setConfirmClearBoard(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="confirm-btn confirm-btn--danger"
+                    onClick={handleClearBoard}
+                  >
+                    Clear board
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="toolbar-btn toolbar-btn--danger"
+                  onClick={() => setConfirmClearBoard(true)}
+                >
+                  <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
+                  <span>Clear board</span>
+                </button>
+              ))}
+          </div>
+        </div>
+
+        {totalCount > 0 && (
+          <div className="board-progress" aria-label="Completion progress">
+            <progress
+              className="progress-bar"
+              value={doneCount}
+              max={totalCount}
+              aria-label={`${donePercent}% of tasks completed`}
+            />
+            <span className="progress-label">
+              {doneCount} of {totalCount} done ({donePercent}%)
+            </span>
+          </div>
+        )}
+
+        {importError && (
+          <div className="import-alert" role="alert">
+            <span className="import-alert-text">
+              <AlertCircle size={15} strokeWidth={2} aria-hidden="true" />
+              {importError}
+            </span>
+            <button
+              type="button"
+              className="alert-dismiss-btn"
+              aria-label="Dismiss error"
+              onClick={() => setImportError('')}
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {importNotice && !importError && (
+          <p className="import-notice" role="status">
+            {importNotice}
+          </p>
+        )}
+
         <div
           className="board"
           aria-label="Kanban board"
@@ -478,12 +729,14 @@ export default function App() {
             const allColumnTasks = tasks.filter(
               (task) => task.status === col.id,
             );
-            const columnTasks =
-              priorityFilter === 'all'
-                ? allColumnTasks
-                : allColumnTasks.filter(
-                    (task) => task.priority === priorityFilter,
-                  );
+            const columnTasks = allColumnTasks.filter((task) => {
+              const matchesPriority =
+                priorityFilter === 'all' || task.priority === priorityFilter;
+              const matchesSearch =
+                normalizedQuery === '' ||
+                task.title.toLowerCase().includes(normalizedQuery);
+              return matchesPriority && matchesSearch;
+            });
             const isDragTarget = dragOverColumn === col.id;
             const colIndex = STATUS_ORDER.indexOf(col.id);
 
@@ -492,21 +745,9 @@ export default function App() {
                 key={col.id}
                 className={`column${isDragTarget ? ' column--drag-over' : ''}`}
                 aria-labelledby={`heading-${col.id}`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (dragOverColumn !== col.id) {
-                    setDragOverColumn(col.id);
-                  }
-                }}
-                onDragLeave={() => {
-                  if (dragOverColumn === col.id) {
-                    setDragOverColumn(null);
-                  }
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  handleDrop(col.id);
-                }}
+                onDragOver={(e) => handleColumnDragOver(e, col.id)}
+                onDragLeave={(e) => handleColumnDragLeave(e, col.id)}
+                onDrop={(e) => handleDrop(e, col.id)}
               >
                 <header className="column-header">
                   <div className="column-heading-group">
@@ -529,31 +770,33 @@ export default function App() {
                 <div className="task-list">
                   {columnTasks.length === 0 ? (
                     <div className="column-empty">
-                      {priorityFilter !== 'all' && allColumnTasks.length > 0
-                        ? `No ${priorityFilter} priority tasks`
-                        : 'Drop tasks here'}
+                      {hasActiveFilter && allColumnTasks.length > 0
+                        ? 'No matching tasks'
+                        : totalCount === 0 && col.id === 'todo'
+                          ? 'No tasks yet — add one above or import samples'
+                          : 'Drop tasks here'}
                     </div>
                   ) : (
                     columnTasks.map((task) => {
                       const taskIdStr = String(task.id);
                       const isEditing = editingTaskId === taskIdStr;
                       const isConfirmingDelete = confirmDeleteId === taskIdStr;
+                      const overdue = isTaskOverdue(task, todayIso);
 
                       return (
                         <article
                           key={task.id}
                           data-id={task.id}
                           className={`task-card${
+                            overdue ? ' task-card--overdue' : ''
+                          }${
                             String(draggedTaskId) === taskIdStr
                               ? ' task-card--dragging'
                               : ''
                           }`}
                           draggable={!isEditing && !isConfirmingDelete}
-                          onDragStart={() => setDraggedTaskId(task.id)}
-                          onDragEnd={() => {
-                            setDraggedTaskId(null);
-                            setDragOverColumn(null);
-                          }}
+                          onDragStart={(e) => handleDragStart(e, task.id)}
+                          onDragEnd={handleDragEnd}
                         >
                           {isEditing ? (
                             <input
@@ -596,10 +839,14 @@ export default function App() {
                                 ·
                               </span>
                               <time
-                                className="task-due"
+                                className={`task-due${
+                                  overdue ? ' task-due--overdue' : ''
+                                }`}
                                 dateTime={task.dueDateIso}
                               >
-                                Due {task.dueDate}
+                                {overdue
+                                  ? `Overdue ${task.dueDate}`
+                                  : `Due ${task.dueDate}`}
                               </time>
                             </div>
 
@@ -610,8 +857,8 @@ export default function App() {
                                     type="button"
                                     className="card-action-btn"
                                     data-action="move-left"
-                                    aria-label={`Move "${task.title}" left`}
-                                    title="Move left"
+                                    aria-label={`Move "${task.title}" left to ${COLUMN_TITLE[STATUS_ORDER[colIndex - 1]]}`}
+                                    title={`Move to ${COLUMN_TITLE[STATUS_ORDER[colIndex - 1]]}`}
                                   >
                                     <ChevronLeft
                                       size={14}
@@ -625,8 +872,8 @@ export default function App() {
                                     type="button"
                                     className="card-action-btn"
                                     data-action="move-right"
-                                    aria-label={`Move "${task.title}" right`}
-                                    title="Move right"
+                                    aria-label={`Move "${task.title}" right to ${COLUMN_TITLE[STATUS_ORDER[colIndex + 1]]}`}
+                                    title={`Move to ${COLUMN_TITLE[STATUS_ORDER[colIndex + 1]]}`}
                                   >
                                     <ChevronRight
                                       size={14}
